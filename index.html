@@ -23,7 +23,7 @@ input,select,textarea{font:inherit;padding:5px;border:1px solid var(--line);bord
 <div id="login" class="box"><h2>Commission Pay Tool</h2><p><input id="u" placeholder="Username" style="width:100%"></p>
 <p><input id="pw" type="password" placeholder="Password" style="width:100%"></p><button class="p" onclick="doLogin()">Sign in</button> <span id="le" class="miss"></span>
 <p><small>Built by Improve Biz Solutions LLC</small></p></div>
-<div id="app" hidden><header><h1>Commission Pay</h1><nav id="nav"></nav><span style="margin-left:auto"><select id="monthSel" onchange="openMonth(this.value)"></select> <input id="newM" placeholder="New month, e.g. December 2026" style="width:210px"> <button onclick="newMonth()">Start month</button> <button class="p" onclick="saveMonth()">Save</button> <span id="saveS"></span> <button onclick="exportXlsx()">Export Excel</button></span></header>
+<div id="app" hidden><header><h1>Commission Pay</h1><nav id="nav"></nav><span style="margin-left:auto"><select id="monthSel" onchange="openMonth(this.value)"></select> <input id="newM" placeholder="New month, e.g. December 2026" style="width:210px"> <button onclick="newMonth()">Start month</button> <button class="p" onclick="saveMonth()">Save</button> <span id="saveS"></span> <button onclick="exportXlsx()">Export Excel</button> <button onclick="logout()">Log out</button></span></header>
 <main>
 <section id="t-up"><div class="grid">
 <div class="box"><b>1. Employee data</b><p><small>Columns as in the October file plus achieved metrics, Pay 1, Pay 2, New Hire, Email.</small></p><input type="file" accept=".xlsx,.xls,.csv" onchange="load(this,'emp')"><p id="s-emp"></p></div>
@@ -59,6 +59,7 @@ const $=id=>document.getElementById(id),money=v=>'$'+(+v||0).toFixed(2),pc=v=>((
 S=structuredClone(DEFAULTS);let CUR='',loading=false,saveT;
 $('nav').innerHTML=TABS.map(([k,l])=>`<button data-k="${k}" onclick="tab('${k}')">${l}</button>`).join('');
 function tab(k){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='t-'+k));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+async function logout(){if(CUR)await saveMonth();sessionStorage.removeItem('cpt-auth');location.reload()}
 async function doLogin(){const r=await fetch('/.netlify/functions/login',{method:'POST',body:JSON.stringify({u:$('u').value,p:$('pw').value})});
  if(r.ok){sessionStorage.setItem('cpt-auth',btoa($('u').value+':'+$('pw').value));start()}else $('le').textContent='Wrong username or password.'}
 async function start(){$('login').hidden=true;$('app').hidden=false;tab('up');const ms=await refreshSel();if(ms.length)await openMonth(ms[0]);else{renderMetrics();render()}}
@@ -90,7 +91,7 @@ function goalFor(r){const e=D.goals.emp[key(r['Employee Name'])]||Object.entries
 function cbFor(name){const x=EX[name];if(x&&x.cb!==undefined&&x.cb!=='')return n(x.cb);return D.cb.filter(c=>key(c['Employee Name'])===key(name)).reduce((a,c)=>a+n(c['Chargeback']),0)}
 function render(){
  R.emp=D.emp.filter(r=>r['Employee Name']).map(r=>{const g=goalFor(r),e=employee(r,g,cbFor(r['Employee Name']),S,S.overrides[r['Employee Name']]||{});e.noGoal=!g._found;return e});
- R.man=managers(D.store,S);R.navA=naveed(D.store,S,false);R.navB=naveed(D.store,S,true);
+ EX._mgr=EX._mgr||{};R.man=managers(D.store,S,EX._mgr);R.navA=naveed(D.store,S,false);R.navB=naveed(D.store,S,true);
  R.emp.forEach(e=>{const x=EX[e.name]||(EX[e.name]={basis:'As it is',custom:'',comment:'',cb:'',msg:'',send:true});
   e.pay=x.basis==='Late Exception'?e.lateExc:x.basis==='Full Exception'?e.fullExc:x.basis==='Custom'?n(x.custom):e.final});
  const f=v=>(+v||0).toLocaleString(undefined,{maximumFractionDigits:2}),late=v=>`<td class="${v>=S.emp.lateLimit?'miss':''}">${v||'—'}</td>`;
@@ -106,11 +107,19 @@ function render(){
  <td><select onchange="setX('${esc(e.name)}','basis',this.value)">${['As it is','Late Exception','Full Exception','Custom'].map(o=>`<option${o===x.basis?' selected':''}>${o}</option>`).join('')}</select>${x.basis==='Custom'?`<input value="${esc(x.custom)}" onchange="setX('${esc(e.name)}','custom',this.value)">`:''}</td>
  <td><b>${money(e.pay)}</b></td><td><input style="width:180px" value="${esc(x.comment)}" onchange="setX('${esc(e.name)}','comment',this.value)"></td></tr>`}).join('')+
  `<tr class=tot><td class=c1>Total</td><td class=c2></td><td>${f(ts('acts'))}</td><td>${f(ts('hot'))}</td><td>${f(ts('aal'))}</td><td>${f(ts('upg'))}</td><td>${money(ts('acc'))}</td><td>${f(ts('pb'))}</td><td>${f(ts('chi'))}</td><td>${money(ts('fee'))}</td><td colspan=4></td>${['chi','act','aal','upg','acc','ppp','fee'].map(k=>`<td>${money(E.reduce((t,e)=>t+e.parts[k],0))}</td>`).join('')}<td>${money(sum(E,'comm'))}</td><td>${money(sum(E,'pure'))}</td><td>${money(sum(E,'cb'))}</td><td>${money(sum(E,'final'))}</td><td colspan=3></td><td>${money(sum(E,'pay'))}</td><td></td></tr></table></div>`}
- if(R.man.length)$('manT').innerHTML=`<table><tr><th>Manager</th><th>Store</th><th>GP till date</th><th>GA %</th><th>Missed</th><th>Rate on GP</th><th>Split</th><th>GP comm</th><th>Audit</th><th>Total</th></tr>`+
- R.man.map(m=>`<tr><td>${esc(m.manager)}</td><td class=l>${esc(m.store)}</td><td>${money(m.gp)}</td><td>${pc(m.gaP)}</td><td class="${m.miss.length?'miss':'ok'}">${m.miss.length} ${m.miss.join(', ')}</td><td>${pc(m.rate)}</td><td>${m.shared>1?'1/'+m.shared:'—'}</td><td>${money(m.gpPart)}</td><td>${money(m.auditPart)}</td><td><b>${money(m.total)}</b></td></tr>`).join('')+
- `<tr class=tot><td>Total</td><td colspan=8></td><td>${money(sum(R.man,'total'))}</td></tr></table>`;
- const nt=(t,a)=>`<div class="box wrap"><b>${t}</b><table><tr><th>Store</th><th>GAs</th><th>Upgrades</th><th>Boxes</th><th>Acc GP</th><th>Full bonus</th><th>Failed</th><th>Boxes bonus</th><th>Acc bonus</th><th>Total</th></tr>`+
- a.map(s=>`<tr><td>${s.store}</td><td>${s.ga}</td><td>${s.upg}</td><td>${s.boxes}</td><td>${money(s.acc)}</td><td class="${s.fullB?'ok':'miss'}">${s.fullB?'Yes':'No'}</td><td class="l miss">${s.miss.join(', ')}</td><td>${money(s.bb)}</td><td>${money(s.ab)}</td><td><b>${money(s.total)}</b></td></tr>`).join('')+`<tr class=tot><td>Total</td><td colspan=8></td><td>${money(sum(a,'total'))}</td></tr></table></div>`;
+ const fm=(v,t)=>t==='p'?pc(v):f(v);
+ if(R.man.length){const MM=R.man;$('manT').innerHTML=`<div class=wrap><table><tr class=g><th class=c1 rowspan=2>Manager</th><th class=c2 rowspan=2>Store</th><th class=s colspan=7>Store goals vs achieved</th><th class=a colspan=8>Metrics: achieved / goal</th><th class=v colspan=7>Manager pay</th></tr>
+ <tr class=h><th>GP till date</th><th>GA goal</th><th>GA achieved</th><th>GA %</th><th>UPG goal</th><th>UPG achieved</th><th>UPG %</th>${MM[0].detail.map(d=>`<th>${d.name}</th>`).join('')}<th>Missed</th><th>Rate on GP %</th><th>Split</th><th>GP comm</th><th>Audit bonus $</th><th>Total</th><th></th></tr>`+
+ MM.map(m=>{const kk=encodeURIComponent(m.key).replace(/'/g,'%27');return`<tr><td class=c1>${esc(m.manager)}</td><td class=c2>${esc(m.store)}</td><td>${money(m.gp)}</td><td>${f(m.ga.g)}</td><td>${f(m.ga.a)}</td><td>${pc(m.gaP)}</td><td>${f(m.upg.g)}</td><td>${f(m.upg.a)}</td><td>${pc(m.upP)}</td>
+ ${m.detail.map(d=>`<td class="${d.on?(d.ok?'ok':'miss'):''}" style="${d.on?'':'opacity:.4'}" title="${d.on?'':'Not counted this month'}">${fm(d.ach,d.fmt)} <small>/ ${d.lowerBetter?'&lt;':''}${fm(d.goal,d.fmt)}</small></td>`).join('')}
+ <td class="${m.miss.length?'miss':'ok'}">${m.miss.length} ${m.miss.join(', ')}</td>
+ <td><input value="${+(m.rate*100).toFixed(3)}" style="width:70px;${m.rateEdited?'background:#FFF4D6':''}" title="Auto: ${+(m.autoRate*100).toFixed(3)}%. Type a % to override; clear to go back to auto." onchange="setMgr('${kk}','rate',this.value)"></td>
+ <td>${m.shared>1?'1/'+m.shared:'—'}</td><td>${money(m.gpPart)}</td>
+ <td><input value="${+m.auditPart.toFixed(2)}" style="width:80px;${m.auditEdited?'background:#FFF4D6':''}" title="Auto: ${money(m.autoAudit)}. Type an amount to override; clear to go back to auto." onchange="setMgr('${kk}','audit',this.value)"></td>
+ <td><b>${money(m.total)}</b></td><td>${m.rateEdited||m.auditEdited?`<button onclick="setMgr('${kk}','reset')">Reset</button>`:''}</td></tr>`}).join('')+
+ `<tr class=tot><td class=c1>Total</td><td class=c2></td><td>${money(sum(MM,'gp'))}</td><td colspan=${6+MM[0].detail.length+2}></td><td></td><td>${money(sum(MM,'gpPart'))}</td><td>${money(sum(MM,'auditPart'))}</td><td>${money(sum(MM,'total'))}</td><td></td></tr></table></div>`}
+ const nt=(t,a)=>`<div class="box wrap"><b>${t}</b><table><tr><th>Store</th><th>GAs</th><th>Upgrades</th><th>Boxes</th><th>Acc GP</th><th>Full bonus</th><th>Box rate</th><th>Acc rate</th><th>Failed</th><th>Boxes bonus</th><th>Acc bonus</th><th>Total</th></tr>`+
+ a.map(s=>`<tr><td>${s.store}</td><td>${s.ga}</td><td>${s.upg}</td><td>${s.boxes}</td><td>${money(s.acc)}</td><td class="${s.fullB?'ok':'miss'}">${s.fullB?'Yes':'No'}</td><td>$${s.boxRate.toFixed(2)} / box</td><td>${pc(s.accRate)} of Acc GP</td><td class="l miss">${s.miss.join(', ')}</td><td>${money(s.bb)}</td><td>${money(s.ab)}</td><td><b>${money(s.total)}</b></td></tr>`).join('')+`<tr class=tot><td>Total</td><td colspan=10></td><td>${money(sum(a,'total'))}</td></tr></table></div>`;
  if(D.store.length)$('navT').innerHTML=nt('PPP not ignored',R.navA)+nt('PPP ignored',R.navB);
  const A=S.antoine,st=D.store.find(x=>key(x['Store'])===key(A.store))||{},gp=n(st['GP']),hit=gp>=A.gpGoal;EX._ant=EX._ant||{met:{},inc:''};
  const tw=A.weights.reduce((t,[w,v])=>t+(EX._ant.met[w]?v:0),0);R.ant={gp,hit,base:hit?A.baseHit:A.baseMiss,tw,inc:hit?n(EX._ant.inc):0};R.ant.total=R.ant.base+R.ant.inc;
@@ -121,6 +130,7 @@ function render(){
  $('mailT').innerHTML=R.emp.length?`<table><tr><th>Send</th><th>Employee</th><th>Email</th><th>Pay</th><th>Personal note</th></tr>`+R.emp.map(e=>{const x=EX[e.name];return`<tr><td><input type=checkbox ${x.send&&e.email?'checked':''} ${e.email?'':'disabled'} onchange="EX['${esc(e.name)}'].send=this.checked"></td><td>${esc(e.name)}</td><td class=l>${esc(e.email)||'<span class=miss>No email</span>'}</td><td>${money(e.pay)}</td><td><textarea rows=2 style="min-width:320px" onchange="EX['${esc(e.name)}'].msg=this.value">${esc(x.msg)}</textarea></td></tr>`}).join('')+'</table>':'<p>Upload employee data first.</p>';queueSave()}
 function queueSave(){if(!CUR||loading)return;clearTimeout(saveT);saveT=setTimeout(saveMonth,2500)}
 const sum=(a,k)=>a.reduce((t,x)=>t+(+x[k]||0),0);
+function setMgr(k,f,v){k=decodeURIComponent(k);if(f==='reset')delete EX._mgr[k];else{EX._mgr[k]=EX._mgr[k]||{};EX._mgr[k][f]=v}render()}
 function setX(nm,k,v){EX[nm][k]=v;render()}
 function saveSet(){try{S=JSON.parse($('setJ').value);S.enabled=S.enabled||{emp:{},man:{}};$('setS').textContent='Settings saved.';renderMetrics();render()}catch(e){$('setS').textContent='Settings not saved: '+e.message}}
 function resetSet(){S=structuredClone(DEFAULTS);renderMetrics();render()}
@@ -129,7 +139,7 @@ function tpl(k){const h=k==='emp'?['Store','Employee Name','New Acts','AALs','Ho
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h]),k==='emp'?'Employees':'Stores');XLSX.writeFile(wb,k==='emp'?'employee_template.xlsx':'store_template.xlsx')}
 function exportXlsx(){const wb=XLSX.utils.book_new(),add=(n,a)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),n),r2=v=>Math.round(v*100)/100;
  add('Employee Commission Pay',R.emp.map(e=>({Store:e.store,'Employee Name':e.name,'Metrics Missed':e.missed,'Missed List':e.missedList.join(', '),'100% or not?':e.full?'Yes':'No',CHI:r2(e.parts.chi),'New Acts':r2(e.parts.act),AALs:r2(e.parts.aal),Upg:r2(e.parts.upg),'Acc Profit':r2(e.parts.acc),PPP:r2(e.parts.ppp),'Act Fee':r2(e.parts.fee),'Comm Pay':r2(e.comm),Chargebacks:e.cb,'Final Comm Pay':r2(e.final),'Late Exception':r2(e.lateExc),'Full Exception':r2(e.fullExc),'Pure Comm':r2(e.pure),'Pay Basis':EX[e.name].basis,Pay:r2(e.pay),Comments:EX[e.name].comment})));
- add('Manager Commission Pay',R.man.map(m=>({Manager:m.manager,Store:m.store,GP:m.gp,'GA %':r2(m.gaP*100),'Missed':m.miss.join(', '),'Rate %':m.rate*100,Split:m.shared,'GP Comm':r2(m.gpPart),Audit:r2(m.auditPart),Total:r2(m.total)})));
+ add('Manager Commission Pay',R.man.map(m=>({Manager:m.manager,Store:m.store,GP:m.gp,'GA Goal':m.ga.g,'GA Achieved':m.ga.a,'UPG Goal':m.upg.g,'UPG Achieved':m.upg.a,'GA %':r2(m.gaP*100),'Missed':m.miss.join(', '),'Rate %':m.rate*100,Split:m.shared,'GP Comm':r2(m.gpPart),Audit:r2(m.auditPart),Total:r2(m.total)})));
  add('Naveed Bonus Pay',[...R.navA.map(s=>({Scenario:'PPP not ignored',...s,miss:s.miss.join(', ')})),...R.navB.map(s=>({Scenario:'PPP ignored',...s,miss:s.miss.join(', ')}))]);
  add('Antoine Bilal Bonus',[{'Store GP':R.ant.gp,'GP Goal':S.antoine.gpGoal,'GP Hit':R.ant.hit?'Yes':'No',Base:R.ant.base,'Total Weightage %':r2(R.ant.tw*100),Incremental:R.ant.inc,Total:R.ant.total}]);
  XLSX.writeFile(wb,(CUR||'Commission')+' Commission Pay.xlsx')}

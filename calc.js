@@ -47,27 +47,33 @@ function employee(r, goals, cb, S, ov={}) {
     final:(comm-cb)*factor, lateExc:comm-cb, fullExc:pure-cb };
 }
 
-function storeMisses(s, S, ignorePPP) {
-  const M=S.man;
-  const t = [['ABP', pct(s['ABP']) >= (blank(s['ABP Goal'])?M.abp:pct(s['ABP Goal']))], ['Act Fee', pct(s['Act Fee']) >= M.actFee],
-    ['Protect', pct(s['Protect']) >= M.protect], ['PPP', ignorePPP ? null : n(s['PPP']) >= n(s['PPP Goal'])],
-    ['Churn', pct(s['Churn']) < M.churn], ['APO', n(s['APO']) >= M.apo], ['UPG+', pct(s['UPG+']) >= M.upgPlus],
-    ['Home Internet', n(s['Home Internet']) >= n(s['HI Goal'])]];
-  return t.filter(x => x[1] === false && on(S,'man',x[0])).map(x => x[0]);
+function storeDetail(s, S) {
+  const M=S.man, abpG = blank(s['ABP Goal']) ? M.abp : pct(s['ABP Goal']);
+  return [['ABP',pct(s['ABP']),abpG,'p',1],['Act Fee',pct(s['Act Fee']),M.actFee,'p',1],['Protect',pct(s['Protect']),M.protect,'p',1],
+    ['PPP',n(s['PPP']),n(s['PPP Goal']),'n',1],['Churn',pct(s['Churn']),M.churn,'p',0],['APO',n(s['APO']),M.apo,'n',1],
+    ['UPG+',pct(s['UPG+']),M.upgPlus,'p',1],['Home Internet',n(s['Home Internet']),n(s['HI Goal']),'n',1]]
+    .map(([name,ach,goal,fmt,hi]) => ({name,ach,goal,fmt,lowerBetter:!hi,ok:hi?ach>=goal:ach<goal,on:on(S,'man',name)}));
 }
-function managers(stores, S) {
+function storeMisses(s, S, ignorePPP) {
+  return storeDetail(s,S).filter(d => d.ok===false && d.on && !(ignorePPP && d.name==='PPP')).map(d => d.name);
+}
+function managers(stores, S, ov={}) {
   const M=S.man, out=[];
   for (const s of stores) {
     const mgrs = String(s['Managers']||'').split(/[;,&]/).map(x=>x.trim()).filter(Boolean); if (!mgrs.length) continue;
     const elig = String(s['Audit Eligible']||'').split(/[;,&]/).map(x=>key(x)).filter(Boolean);
-    const gp=n(s['GP']), gaP = n(s['GA Goal']) ? n(s['GA Ach'])/n(s['GA Goal']) : 0;
-    const miss = storeMisses(s, S, false), tier = miss.length===0 ? 'zero' : miss.length<=2 ? 'few' : 'many';
+    const gp=n(s['GP']), gaP = n(s['GA Goal']) ? n(s['GA Ach'])/n(s['GA Goal']) : 0, upP = n(s['UPG Goal']) ? n(s['UPG Ach'])/n(s['UPG Goal']) : 0;
+    const detail = storeDetail(s,S), miss = storeMisses(s,S,false), tier = miss.length===0 ? 'zero' : miss.length<=2 ? 'few' : 'many';
     let b=-1; M.bands.forEach((lo,i)=>{ if (gaP >= lo) b=i; });
-    const rate = b<0 ? 0 : M.rates[tier][b], audit = n(s['Audit Bonus']);
+    const autoRate = b<0 ? 0 : M.rates[tier][b], audit = n(s['Audit Bonus']);
     const eligMgrs = mgrs.filter(m => elig.includes(key(m)));
     for (const m of mgrs) {
-      const gpPart = gp*rate/mgrs.length, auditPart = eligMgrs.includes(m) ? audit/eligMgrs.length : 0;
-      out.push({ manager:m, store:s['Store'], gp, gaP, miss, rate, gpPart, auditPart, shared:mgrs.length, total:gpPart+auditPart });
+      const k = s['Store']+'|'+m, o = ov[k]||{};
+      const rate = blank(o.rate) ? autoRate : n(o.rate)/100;
+      const autoAudit = eligMgrs.includes(m) ? audit/eligMgrs.length : 0, auditPart = blank(o.audit) ? autoAudit : n(o.audit);
+      const gpPart = gp*rate/mgrs.length;
+      out.push({ key:k, manager:m, store:s['Store'], gp, gaP, upP, ga:{g:n(s['GA Goal']),a:n(s['GA Ach'])}, upg:{g:n(s['UPG Goal']),a:n(s['UPG Ach'])},
+        detail, miss, rate, autoRate, rateEdited:!blank(o.rate), gpPart, auditPart, autoAudit, auditEdited:!blank(o.audit), shared:mgrs.length, total:gpPart+auditPart });
     }
   }
   return out;
@@ -78,7 +84,7 @@ function naveed(stores, S, ignorePPP) {
     const miss = storeMisses(s, S, ignorePPP), fullB = miss.length===0;
     const boxes = n(s['GA Ach'])+n(s['UPG Ach']), acc = n(s['Acc GP']);
     const bb = boxes*N.box[fullB?1:0], ab = acc*N.acc[fullB?1:0];
-    return { store:nm, ga:n(s['GA Ach']), upg:n(s['UPG Ach']), boxes, acc, fullB, miss, bb, ab, total:bb+ab };
+    return { store:nm, boxRate:N.box[fullB?1:0], accRate:N.acc[fullB?1:0], ga:n(s['GA Ach']), upg:n(s['UPG Ach']), boxes, acc, fullB, miss, bb, ab, total:bb+ab };
   });
 }
 if (typeof module!=='undefined') module.exports = { DEFAULTS, employee, managers, naveed, storeMisses, n, pct, key };
