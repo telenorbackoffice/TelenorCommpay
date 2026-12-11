@@ -19,11 +19,12 @@ input,select,textarea{font:inherit;padding:5px;border:1px solid var(--line);bord
 .kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}.kpi{flex:1;min-width:170px;color:#fff;border-radius:10px;padding:12px 16px}.kpi b{display:block;font-size:22px}
 .k1{background:linear-gradient(135deg,var(--indigo),var(--violet))}.k2{background:linear-gradient(135deg,var(--sky),#2563EB)}.k3{background:linear-gradient(135deg,var(--mint),#0D9488)}.k4{background:linear-gradient(135deg,var(--coral),var(--amber))}
 .mset{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}.mset label{background:#F3F0FF;border:1px solid var(--line);padding:5px 10px;border-radius:999px;cursor:pointer}
+.viewer .adm{display:none!important}tr.late td{background:#FFF6BF}tr.late:hover td{background:#FFEF9A}.rl{font-size:12px;color:#fff;background:#ffffff33;padding:3px 10px;border-radius:999px}
 </style></head><body>
 <div id="login" class="box"><h2>Commission Pay Tool</h2><p><input id="u" placeholder="Username" style="width:100%"></p>
 <p><input id="pw" type="password" placeholder="Password" style="width:100%"></p><button class="p" onclick="doLogin()">Sign in</button> <span id="le" class="miss"></span>
 <p><small>Built by Improve Biz Solutions LLC</small></p></div>
-<div id="app" hidden><header><h1>Commission Pay</h1><nav id="nav"></nav><span style="margin-left:auto"><select id="monthSel" onchange="openMonth(this.value)"></select> <input id="newM" placeholder="New month, e.g. December 2026" style="width:210px"> <button onclick="newMonth()">Start month</button> <button class="p" onclick="saveMonth()">Save</button> <span id="saveS"></span> <button onclick="exportXlsx()">Export Excel</button> <button onclick="logout()">Log out</button></span></header>
+<div id="app" hidden><header><h1>Commission Pay</h1><nav id="nav"></nav><span class="rl" id="who"></span><span style="margin-left:auto"><select id="monthSel" onchange="openMonth(this.value)"></select> <span class="adm"><input id="newM" placeholder="New month, e.g. December 2026" style="width:210px"> <button onclick="newMonth()">Start month</button> <button class="p" onclick="saveMonth()">Save</button> <span id="saveS"></span></span> <button onclick="exportXlsx()">Export Excel</button> <button onclick="logout()">Log out</button></span></header>
 <main>
 <section id="t-up"><div class="grid">
 <div class="box"><b>1. Employee data</b><p><small>Columns as in the October file plus achieved metrics, Pay 1, Pay 2, New Hire, Email.</small></p><input type="file" accept=".xlsx,.xls,.csv" onchange="load(this,'emp')"><p id="s-emp"></p></div>
@@ -35,34 +36,35 @@ input,select,textarea{font:inherit;padding:5px;border:1px solid var(--line);bord
 <section id="t-man"><div class="box wrap" id="manT"><p>Upload store data to see manager pay.</p></div></section>
 <section id="t-nav"><div id="navT"></div></section>
 <section id="t-ant"><div class="box" id="antT"></div></section>
-<section id="t-mail"><div class="box"><p><b>Common message</b> <small>Placeholders: {name} {month} {amount} {table}</small></p>
-<textarea id="tplMsg" rows="6">Hi {name},
+<section id="t-mail"><div class="box"><p><b>Common message</b> <small>Placeholders: {name} {month} {amount} {table} (the sales and commission tables)</small></p>
+<textarea id="tplMsg" rows="7">Hi {name},
 
-Here is your commission summary for {month}.
+Here is your {month} commission summary. Every figure is itemised below so you can see exactly how it was calculated.
 
 {table}
 
-Final pay: {amount}
+If anything looks off, reply to this email and we will review it.
 
 Regards,
 Telenor Service Centre</textarea><p><label><input type="checkbox" id="ccOn"> CC</label> <input id="cc" placeholder="cc@example.com" style="width:300px"></p></div>
-<div id="mailT" class="box wrap"></div><button class="p" onclick="sendAll()">Send selected emails</button> <span id="mailS"></span></section>
-<section id="t-set"><div class="box"><p><b>Metrics counted this month</b> <small>Untick a metric and it is ignored for everyone this month. Carries over when you start the next month.</small></p>
+<div id="mailT" class="box wrap" style="max-height:420px"></div><iframe id="prev" style="width:100%;height:560px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-bottom:12px"></iframe><button class="p" onclick="sendAll()">Send selected emails</button> <span id="mailS"></span></section>
+<section id="t-users"><div class="box"><p><b>Create or reset a view-only account</b> <small>View-only users can see the calculated results but cannot upload, edit, save or email. Entering an existing username resets that password.</small></p><p><input id="un" placeholder="Full name"> <input id="uu" placeholder="Username"> <input id="up" type="password" placeholder="Password (8+ characters)"> <button class="p" onclick="addUser()">Save account</button> <span id="uS"></span></p></div><div class="box" id="userList"></div></section>
+<section id="t-set"><div class="box"><p><b>Email directory</b> <small>Link each employee, manager, Naveed and Bilal to an email address. Used by the Email tab.</small></p><div class="wrap" id="dirT" style="max-height:340px"></div></div><div class="box"><p><b>Metrics counted this month</b> <small>Untick a metric and it is ignored for everyone this month. Carries over when you start the next month.</small></p>
 <p>Employee metrics</p><div class="mset" id="mEmp"></div><p>Store metrics (managers &amp; Naveed)</p><div class="mset" id="mMan"></div></div>
 <div class="box"><p><b>Rates and rules</b> <small>Rates, tiers, Naveed stores, Antoine weightages and per-employee overrides. Saved with the month.</small></p>
 <textarea id="setJ" rows="28" style="font-family:monospace;font-size:12px"></textarea><p><button class="p" onclick="saveSet()">Save settings</button> <button onclick="resetSet()">Restore defaults</button> <span id="setS"></span></p></div></section>
 </main></div>
 <script>
-const TABS=[['up','Uploads'],['emp','Employees'],['man','Managers'],['nav','Naveed bonus'],['ant','Antoine Bilal'],['mail','Email'],['set','Settings']];
+const TABS=[['up','Uploads',1],['emp','Employees'],['man','Managers'],['nav','Naveed bonus'],['ant','Antoine Bilal'],['mail','Email',1],['users','Users',1],['set','Settings',1]];let ROLE='viewer';
 const D={emp:[],store:[],cb:[],goals:{emp:{},store:{}}},EX={};let S,R={};
 const $=id=>document.getElementById(id),money=v=>'$'+(+v||0).toFixed(2),pc=v=>((+v||0)*100).toFixed(1)+'%',esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 S=structuredClone(DEFAULTS);let CUR='',loading=false,saveT;
-$('nav').innerHTML=TABS.map(([k,l])=>`<button data-k="${k}" onclick="tab('${k}')">${l}</button>`).join('');
-function tab(k){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='t-'+k));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
-async function logout(){if(CUR)await saveMonth();sessionStorage.removeItem('cpt-auth');location.reload()}
-async function doLogin(){const r=await fetch('/.netlify/functions/login',{method:'POST',body:JSON.stringify({u:$('u').value,p:$('pw').value})});
- if(r.ok){sessionStorage.setItem('cpt-auth',btoa($('u').value+':'+$('pw').value));start()}else $('le').textContent='Wrong username or password.'}
-async function start(){$('login').hidden=true;$('app').hidden=false;tab('up');const ms=await refreshSel();if(ms.length)await openMonth(ms[0]);else{renderMetrics();render()}}
+function buildNav(){ROLE=sessionStorage.getItem('cpt-role')||'viewer';document.body.classList.toggle('viewer',ROLE!=='admin');$('nav').innerHTML=TABS.filter(t=>ROLE==='admin'||!t[2]).map(([k,l])=>`<button data-k="${k}" onclick="tab('${k}')">${l}</button>`).join('');$('who').textContent=(sessionStorage.getItem('cpt-name')||'')+(ROLE==='admin'?'':' · view only')}
+function tab(k){if(k==='users')loadUsers();document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='t-'+k));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+async function logout(){if(CUR&&ROLE==='admin')await saveMonth();sessionStorage.removeItem('cpt-auth');location.reload()}
+async function doLogin(){const a=btoa($('u').value+':'+$('pw').value),r=await fetch('/.netlify/functions/login',{headers:{Authorization:'Basic '+a}});
+ if(r.ok){const j=await r.json();sessionStorage.setItem('cpt-auth',a);sessionStorage.setItem('cpt-role',j.role);sessionStorage.setItem('cpt-name',j.name);start()}else $('le').textContent='Wrong username or password.'}
+async function start(){$('login').hidden=true;$('app').hidden=false;buildNav();tab(ROLE==='admin'?'up':'emp');const ms=await refreshSel();if(ms.length)await openMonth(ms[0]);else{renderMetrics();render()}}
 const API='/.netlify/functions/data',AUTH=()=>({Authorization:'Basic '+sessionStorage.getItem('cpt-auth')}),lidx=()=>JSON.parse(localStorage.getItem('cpt-idx')||'[]');
 async function refreshSel(sel){let ms;try{const r=await fetch(API,{headers:AUTH()});if(!r.ok)throw 0;ms=await r.json()}catch(e){ms=lidx()}
  ms=[...new Set([...ms,...(CUR?[CUR]:[])])].sort((a,b)=>(Date.parse('1 '+b)||0)-(Date.parse('1 '+a)||0));$('monthSel').innerHTML=ms.map(m=>`<option${m===CUR?' selected':''}>${esc(m)}</option>`).join('')||'<option value="">No saved months</option>';return ms}
@@ -91,15 +93,15 @@ function goalFor(r){const e=D.goals.emp[key(r['Employee Name'])]||Object.entries
 function cbFor(name){const x=EX[name];if(x&&x.cb!==undefined&&x.cb!=='')return n(x.cb);return D.cb.filter(c=>key(c['Employee Name'])===key(name)).reduce((a,c)=>a+n(c['Chargeback']),0)}
 function render(){
  R.emp=D.emp.filter(r=>r['Employee Name']).map(r=>{const g=goalFor(r),e=employee(r,g,cbFor(r['Employee Name']),S,S.overrides[r['Employee Name']]||{});e.noGoal=!g._found;return e});
- EX._mgr=EX._mgr||{};R.man=managers(D.store,S,EX._mgr);R.navA=naveed(D.store,S,false);R.navB=naveed(D.store,S,true);
- R.emp.forEach(e=>{const x=EX[e.name]||(EX[e.name]={basis:'As it is',custom:'',comment:'',cb:'',msg:'',send:true});
+ EX._mgr=EX._mgr||{};EX._mail=EX._mail||{};R.man=managers(D.store,S,EX._mgr);R.navA=naveed(D.store,S,false);R.navB=naveed(D.store,S,true);
+ R.emp.forEach(e=>{e.email=emailFor(e.name,e.email);const x=EX[e.name]||(EX[e.name]={basis:'As it is',custom:'',comment:'',cb:'',msg:'',send:true});
   e.pay=x.basis==='Late Exception'?e.lateExc:x.basis==='Full Exception'?e.fullExc:x.basis==='Custom'?n(x.custom):e.final});
- const f=v=>(+v||0).toLocaleString(undefined,{maximumFractionDigits:2}),late=v=>`<td class="${v>=S.emp.lateLimit?'miss':''}">${v||'—'}</td>`;
+ const late1=e=>Math.max(e.p1,e.p2)>0&&Math.max(e.p1,e.p2)>=(S.emp.lateHighlight||1),f=v=>(+v||0).toLocaleString(undefined,{maximumFractionDigits:2}),late=v=>`<td class="${v>=S.emp.lateLimit?'miss':''}">${v||'—'}</td>`;
  if(R.emp.length){const E=R.emp,ts=k=>E.reduce((t,e)=>t+e.sales[k],0);
  $('empT').innerHTML=`<div class=kpis><div class="kpi k1">Employees<b>${E.length}</b></div><div class="kpi k2">At 100% rates<b>${E.filter(e=>e.full).length} of ${E.length}</b></div><div class="kpi k3">Total commission<b>${money(sum(E,'comm'))}</b></div><div class="kpi k4">Total payable<b>${money(sum(E,'pay'))}</b></div></div><div class=wrap><table>
  <tr class=g><th class=c1 rowspan=2>Employee</th><th class=c2 rowspan=2>Store</th><th class=s colspan=8>Sales</th><th class=a colspan=4>Lates &amp; metrics</th><th class=m colspan=9>Commission earned</th><th class=v colspan=7>Payout</th></tr>
  <tr class=h><th>New Acts</th><th>Hotspots</th><th>AALs</th><th>Upgrades</th><th>Acc Profit</th><th>PROG+Bread</th><th>CHI</th><th>Act Fee $</th><th>Pay 1 lates</th><th>Pay 2 lates</th><th>Missed</th><th>Rate</th><th>CHI</th><th>Acts</th><th>AAL</th><th>Upg</th><th>Acc</th><th>PPP</th><th>Act Fee</th><th>Comm</th><th>Pure Comm</th><th>Chargeback</th><th>Final</th><th>Late Exc.</th><th>Full Exc.</th><th>Pay basis</th><th>Pay</th><th>Comments</th></tr>`+
- E.map(e=>{const x=EX[e.name],p=e.parts,s=e.sales;return`<tr><td class=c1 title="${e.noGoal?'Goal not found in goals file':''}">${esc(e.name)}${e.noGoal?' <span class=miss>⚠</span>':''}</td><td class="c2">${esc(e.store)}</td>
+ E.map(e=>{const x=EX[e.name],p=e.parts,s=e.sales;return`<tr class="${late1(e)?'late':''}"><td class=c1 title="${e.noGoal?'Goal not found in goals file':''}">${esc(e.name)}${e.noGoal?' <span class=miss>⚠</span>':''}</td><td class="c2">${esc(e.store)}</td>
  <td>${f(s.acts)}</td><td>${f(s.hot)}</td><td>${f(s.aal)}</td><td>${f(s.upg)}</td><td>${money(s.acc)}</td><td>${f(s.pb)}</td><td>${f(s.chi)}</td><td>${money(s.fee)}</td>${late(e.p1)}${late(e.p2)}
  <td class="${e.missed?'miss':'ok'}" title="${e.missedList.join(', ')}">${e.missed?e.missed+' · '+e.missedList.join(', '):'0'}</td><td class="${e.full?'ok':'miss'}">${e.full?'100%':'Reduced'}</td>
  ${['chi','act','aal','upg','acc','ppp','fee'].map(k=>`<td>${money(p[k])}</td>`).join('')}<td>${money(e.comm)}</td><td>${money(e.pure)}</td>
@@ -127,8 +129,11 @@ function render(){
  <table style="max-width:520px"><tr><th>Metric</th><th>Weightage</th><th>Achieved</th></tr>${A.weights.map(([w,v])=>`<tr><td>${w}</td><td>${pc(v)}</td><td><input type=checkbox ${EX._ant.met[w]?'checked':''} onchange="EX._ant.met['${w}']=this.checked;render()"></td></tr>`).join('')}
  <tr class=tot><td>Total weightage</td><td>${pc(tw)}</td><td></td></tr></table>
  <p>Incremental commission ${hit?`<input value="${esc(EX._ant.inc)}" onchange="EX._ant.inc=this.value;render()">`:'<small>(only when GP is hit)</small>'}</p><p><b>Total commission: ${money(R.ant.total)}</b></p><p><small>Edit weightages in Settings.</small></p>`;
- $('mailT').innerHTML=R.emp.length?`<table><tr><th>Send</th><th>Employee</th><th>Email</th><th>Pay</th><th>Personal note</th></tr>`+R.emp.map(e=>{const x=EX[e.name];return`<tr><td><input type=checkbox ${x.send&&e.email?'checked':''} ${e.email?'':'disabled'} onchange="EX['${esc(e.name)}'].send=this.checked"></td><td>${esc(e.name)}</td><td class=l>${esc(e.email)||'<span class=miss>No email</span>'}</td><td>${money(e.pay)}</td><td><textarea rows=2 style="min-width:320px" onchange="EX['${esc(e.name)}'].msg=this.value">${esc(x.msg)}</textarea></td></tr>`}).join('')+'</table>':'<p>Upload employee data first.</p>';queueSave()}
-function queueSave(){if(!CUR||loading)return;clearTimeout(saveT);saveT=setTimeout(saveMonth,2500)}
+ R.mail=recips();const sig=JSON.stringify(R.mail.map(r=>r.name));if(sig!==window._sig){window._sig=sig;renderDir()}
+ $('mailT').innerHTML=R.mail.length?`<table><tr><th>Send</th><th>Type</th><th>Name</th><th>Email</th><th>Amount</th><th>Personal note</th><th></th></tr>`+R.mail.map((r,i)=>{const m=EX._mail[r.id]||{send:true,msg:''};return`<tr><td><input type=checkbox ${m.send!==false&&r.email?'checked':''} ${r.email?'':'disabled'} onchange="mailSet(${i},'send',this.checked)"></td><td class=l>${r.grp}</td><td class=l>${esc(r.name)}</td><td class=l>${esc(r.email)||'<span class=miss>No email: add in Settings</span>'}</td><td>${r.amtTxt}</td><td><textarea rows=2 style="min-width:300px" onchange="mailSet(${i},'msg',this.value)">${esc(m.msg)}</textarea></td><td><button onclick="prev(${i})">Preview</button></td></tr>`}).join('')+'</table>':'<p>Upload data first.</p>';
+ lock();queueSave()}
+function lock(){if(ROLE==='admin')return;document.querySelectorAll('main input,main select,main textarea,main button').forEach(x=>x.disabled=true)}
+function queueSave(){if(!CUR||loading||ROLE!=='admin')return;clearTimeout(saveT);saveT=setTimeout(saveMonth,2500)}
 const sum=(a,k)=>a.reduce((t,x)=>t+(+x[k]||0),0);
 function setMgr(k,f,v){k=decodeURIComponent(k);if(f==='reset')delete EX._mgr[k];else{EX._mgr[k]=EX._mgr[k]||{};EX._mgr[k][f]=v}render()}
 function setX(nm,k,v){EX[nm][k]=v;render()}
@@ -143,10 +148,37 @@ function exportXlsx(){const wb=XLSX.utils.book_new(),add=(n,a)=>XLSX.utils.book_
  add('Naveed Bonus Pay',[...R.navA.map(s=>({Scenario:'PPP not ignored',...s,miss:s.miss.join(', ')})),...R.navB.map(s=>({Scenario:'PPP ignored',...s,miss:s.miss.join(', ')}))]);
  add('Antoine Bilal Bonus',[{'Store GP':R.ant.gp,'GP Goal':S.antoine.gpGoal,'GP Hit':R.ant.hit?'Yes':'No',Base:R.ant.base,'Total Weightage %':r2(R.ant.tw*100),Incremental:R.ant.inc,Total:R.ant.total}]);
  XLSX.writeFile(wb,(CUR||'Commission')+' Commission Pay.xlsx')}
-function mailBody(e){const p=e.parts,t=`New Acts & Ports: ${money(p.act)}\nAdd-a-Lines: ${money(p.aal)}\nUpgrades: ${money(p.upg)}\nAccessories: ${money(p.acc)}\nPPP: ${money(p.ppp)}\nAct Fee: ${money(p.fee)}\nHome Internet: ${money(p.chi)}\nMetrics missed: ${e.missed?e.missedList.join(', '):'None (100% rate)'}\nChargebacks: ${money(e.cb)}`;
- return $('tplMsg').value.replace(/{name}/g,e.name).replace(/{month}/g,CUR).replace(/{amount}/g,money(e.pay)).replace(/{table}/g,t)+(EX[e.name].msg?'\n\n'+EX[e.name].msg:'')}
-async function sendAll(){const list=R.emp.filter(e=>e.email&&EX[e.name].send);let ok=0;
- for(const e of list){$('mailS').textContent=`Sending ${ok+1} of ${list.length}…`;
-  const r=await fetch('/.netlify/functions/send-email',{method:'POST',headers:{Authorization:'Basic '+sessionStorage.getItem('cpt-auth')},body:JSON.stringify({to:e.email,cc:$('ccOn').checked?$('cc').value:'',subject:`${CUR} Commission – ${e.name}`,text:mailBody(e)})});if(r.ok)ok++}
- $('mailS').textContent=`Sent ${ok} of ${list.length} emails.`}
+const emailFor=(nm,fb)=>(S.emails&&S.emails[nm])||fb||'',fx=v=>(+v||0).toLocaleString(undefined,{maximumFractionDigits:2}),fv=(v,t)=>t==='p'?pc(v):fx(v);
+const TH='padding:7px 10px;text-align:right;color:#fff;font-size:12px;',TD='padding:6px 10px;text-align:right;border-bottom:1px solid #E4E0F5;';
+function tbl(title,col,heads,rows,foot){return`<h3 style="margin:20px 0 6px;color:${col};font-size:15px">${title}</h3><table style="border-collapse:collapse;width:100%;font-size:13px"><tr>${heads.map((h,i)=>`<th style="${TH}background:${col};${i?'':'text-align:left;'}">${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>`<td style="${TD}${i?'':'text-align:left;'}">${c}</td>`).join('')}</tr>`).join('')}${foot?`<tr>${foot.map((c,i)=>`<td style="${TD}font-weight:bold;background:#F0ECFF;${i?'':'text-align:left;'}">${c}</td>`).join('')}</tr>`:''}</table>`}
+const st8=(ok,on)=>on?(ok?'<b style="color:#059669">&#10004; Met</b>':'<b style="color:#DC2626">&#10008; Missed</b>'):'<span style="color:#888">Not counted</span>';
+const mrow=d=>[d.name==='GA'?'GA (% of goal)':d.name==='UPG'?'UPG (% of goal)':d.name,fv(d.ach,d.fmt),(d.lowerBetter?'&lt; ':'')+fv(d.goal,d.fmt),st8(d.ok,d.on)];
+function empHtml(e){const s=e.sales,r=e.rates,x=EX[e.name]||{};
+ return tbl('1. Your sales','#0EA5E9',['Sales','Quantity / amount'],[['New Activations',fx(s.acts)],['Hotspots',fx(s.hot)],['Add-a-Lines',fx(s.aal)],['Upgrades',fx(s.upg)],['Accessory profit',money(s.acc)],['PROG + Bread Pay',fx(s.pb)],['Home Internet (CHI)',fx(s.chi)],['Activation fees',money(s.fee)]])+
+ tbl('2. Your metrics','#F59E0B',['Metric','Achieved','Goal','Status'],e.metrics.map(mrow))+
+ `<p style="margin:8px 0 0;font-size:13px">${e.full?'All counted metrics were met, so the <b>100% rates</b> apply.':`Missed ${e.missed} metric${e.missed>1?'s':''} (${e.missedList.join(', ')}), so the <b>reduced rates</b> apply.`}</p>`+
+ tbl('3. How your commission is calculated','#10B981',['Component','Sales','Rate','Earned'],[['Home Internet (CHI)',fx(s.chi),'$'+r.chi,money(e.parts.chi)],['New Acts + Hotspots',fx(s.acts+s.hot),'$'+r.act,money(e.parts.act)],['Add-a-Lines',fx(s.aal),'$'+r.aal,money(e.parts.aal)],['Upgrades',fx(s.upg),'$'+r.upg,money(e.parts.upg)],['Accessory profit',money(s.acc),pc(r.acc),money(e.parts.acc)],['PROG + Bread Pay',fx(s.pb),'$'+r.ppp,money(e.parts.ppp)],['Activation fees',money(s.fee),pc(r.fee),money(e.parts.fee)]],['Total commission','','',money(e.comm)])+
+ tbl('4. Your payout','#7C3AED',['Item','Amount'],[['Commission earned',money(e.comm)],['Chargebacks',e.cb?'&minus;'+money(e.cb):money(0)],['After chargebacks',money(e.lateExc)],['Late logins: pay period 1 / pay period 2',`${e.p1} / ${e.p2}`],['Late-login adjustment',e.factor===1?'None':e.factor?'Half commission (3+ lates in one pay period)':'No commission (3+ lates in both pay periods)'],...(x.basis&&x.basis!=='As it is'?[['Adjustment','Per management review']]:[])],['Final pay',money(e.pay)])}
+function mgrHtml(nm,rows){return rows.map(m=>tbl(`${esc(m.store)}: goals vs achieved`,'#0EA5E9',['Metric','Achieved','Goal','Status'],[['GA',`${fx(m.ga.a)} (${pc(m.gaP)})`,fx(m.ga.g),'&mdash;'],['UPG',`${fx(m.upg.a)} (${pc(m.upP)})`,fx(m.upg.g),'&mdash;'],...m.detail.map(mrow)])+
+ tbl(`${esc(m.store)}: your pay`,'#10B981',['Item','Value'],[['Store GP till date',money(m.gp)],['GA achievement',pc(m.gaP)],['Metrics missed',m.miss.length?m.miss.length+' ('+m.miss.join(', ')+')':'None'],['Rate on GP',pc(m.rate)],['Managers sharing this store',m.shared],['GP commission (your share)',money(m.gpPart)],['Audit bonus',money(m.auditPart)]],['Total for this store',money(m.total)])).join('')+(rows.length>1?tbl('All stores','#7C3AED',['Item','Amount'],[],['Total manager pay',money(sum(rows,'total'))]):'')}
+function navHtml(){const t=(ti,a)=>tbl(ti,'#0EA5E9',['Store','GAs','Upgrades','Boxes','Box rate','Box bonus','Acc GP','Acc rate','Acc bonus','Total','Failed metrics'],a.map(s=>[s.store,s.ga,s.upg,s.boxes,'$'+s.boxRate.toFixed(2),money(s.bb),money(s.acc),pc(s.accRate),money(s.ab),money(s.total),s.miss.join(', ')||'None']),['Total','','','','','','','','',money(sum(a,'total')),'']);return t('PPP counted',R.navA)+t('PPP ignored',R.navB)}
+function antHtml(){const A=S.antoine,a=R.ant;return tbl('Store GP vs goal','#0EA5E9',['Item','Value'],[['Store GP',money(a.gp)],['GP goal',money(A.gpGoal)],['Goal status',a.hit?'<b style="color:#059669">&#10004; Hit</b>':'<b style="color:#DC2626">&#10008; Not hit</b>'],['Base commission',money(a.base)]])+
+ tbl('Metric weightages','#F59E0B',['Metric','Weightage','Status'],A.weights.map(([w,v])=>[w,pc(v),st8(!!EX._ant.met[w],true)]),['Total weightage achieved',pc(a.tw),''])+tbl('Your commission','#7C3AED',['Item','Amount'],[['Base commission',money(a.base)],['Incremental commission',money(a.inc)]],['Total',money(a.total)])}
+function recips(){const o=[];R.emp.forEach(e=>o.push({id:'e:'+e.name,grp:'Employee',name:e.name,email:e.email,amtTxt:money(e.pay),amt:money(e.pay),html:()=>empHtml(e)}));
+ [...new Set(R.man.map(m=>m.manager))].forEach(nm=>{const rows=R.man.filter(m=>m.manager===nm),t=money(sum(rows,'total'));o.push({id:'m:'+nm,grp:'Manager',name:nm,email:emailFor(nm),amtTxt:t,amt:t,html:()=>mgrHtml(nm,rows)})});
+ if(D.store.length){o.push({id:'n:Naveed',grp:'Naveed',name:'Naveed',email:emailFor('Naveed'),amtTxt:`${money(sum(R.navA,'total'))} / ${money(sum(R.navB,'total'))}`,amt:`${money(sum(R.navA,'total'))} (PPP counted) / ${money(sum(R.navB,'total'))} (PPP ignored)`,html:navHtml});
+  o.push({id:'a:Antoine Bilal',grp:'Antoine Bilal',name:'Antoine Bilal',email:emailFor('Antoine Bilal'),amtTxt:money(R.ant.total),amt:money(R.ant.total),html:antHtml})}return o}
+function fullHtml(r){const m=EX._mail[r.id]||{},tb=r.html(),tx=esc($('tplMsg').value).replace(/\n/g,'<br>').replace(/{name}/g,esc(r.name)).replace(/{month}/g,esc(CUR)).replace(/{amount}/g,r.amt);
+ return`<div style="font-family:Arial,sans-serif;font-size:14px;color:#1F1B3A;max-width:780px">${tx.includes('{table}')?tx.replace('{table}',tb):tx+tb}${m.msg?`<p style="margin-top:16px;padding:10px;background:#FFF6BF;border-radius:6px">${esc(m.msg).replace(/\n/g,'<br>')}</p>`:''}</div>`}
+function prev(i){$('prev').srcdoc=fullHtml(R.mail[i])}
+function mailSet(i,k,v){const id=R.mail[i].id;EX._mail[id]=EX._mail[id]||{send:true,msg:''};EX._mail[id][k]=v;queueSave()}
+async function sendAll(){const list=R.mail.filter(r=>r.email&&(EX._mail[r.id]||{send:true}).send!==false);let ok=0,bad=[];
+ for(const r of list){$('mailS').textContent=`Sending ${ok+bad.length+1} of ${list.length}…`;
+  try{const x=await fetch('/.netlify/functions/send-email',{method:'POST',headers:AUTH(),body:JSON.stringify({to:r.email,cc:$('ccOn').checked?$('cc').value:'',subject:`${CUR} Commission: ${r.name}`,html:fullHtml(r)})});x.ok?ok++:bad.push(r.name)}catch(e){bad.push(r.name)}}
+ $('mailS').textContent=`Sent ${ok} of ${list.length}.`+(bad.length?' Failed: '+bad.join(', '):'')}
+function renderDir(){const L=R.mail||[];$('dirT').innerHTML=L.length?`<table><tr><th>Name</th><th>Type</th><th>Email</th></tr>${L.map(r=>`<tr><td>${esc(r.name)}</td><td class=l>${r.grp}</td><td class=l><input style="width:320px" value="${esc((S.emails||{})[r.name]||'')}" placeholder="${esc(r.grp==='Employee'?r.email:'')}" onchange="dirSet('${encodeURIComponent(r.name).replace(/'/g,'%27')}',this.value)"></td></tr>`).join('')}</table>`:'<p>Upload employee and store data to list people here.</p>'}
+function dirSet(k,v){S.emails=S.emails||{};S.emails[decodeURIComponent(k)]=v.trim();queueSave();render()}
+async function loadUsers(){const r=await fetch('/.netlify/functions/users',{headers:AUTH()}),l=r.ok?await r.json():[];$('userList').innerHTML=l.length?`<table><tr><th>Name</th><th>Username</th><th></th></tr>${l.map(u=>`<tr><td>${esc(u.name)}</td><td class=l>${esc(u.username)}</td><td><button onclick="delUser('${encodeURIComponent(u.username).replace(/'/g,'%27')}')">Delete</button></td></tr>`).join('')}</table>`:'<p>No view-only accounts yet.</p>'}
+async function addUser(){const r=await fetch('/.netlify/functions/users',{method:'POST',headers:AUTH(),body:JSON.stringify({name:$('un').value.trim(),username:$('uu').value.trim(),password:$('up').value})});$('uS').textContent=r.ok?'Account saved.':await r.text();if(r.ok){$('up').value='';loadUsers()}}
+async function delUser(u){if(!confirm('Delete this account?'))return;await fetch('/.netlify/functions/users?u='+u,{method:'DELETE',headers:AUTH()});loadUsers()}
 </script></body></html>

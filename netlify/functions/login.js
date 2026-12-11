@@ -1,1 +1,2 @@
-exports.handler=async e=>{const{u,p}=JSON.parse(e.body||'{}');return{statusCode:u===process.env.ADMIN_USER&&p===process.env.ADMIN_PASS?200:401,body:''}};
+const{auth}=require('./lib/auth');
+exports.handler=async e=>{const a=await auth(e);return a?{statusCode:200,body:JSON.stringify({role:a.role,name:a.name})}:{statusCode:401,body:''}};
