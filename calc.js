@@ -8,8 +8,11 @@ const DEFAULTS = {
   antoine: { store:'Antoine', gpGoal:14000, baseHit:250, baseMiss:150,
     weights:[['Store ABP Goal',.01],['Store Act Fee Goal',.01],['Store Protect Goal',.01],['Store PPP Goal',.01],
              ['Store Churn Goal',.01],['Store APO Goal',.01],['Upgrade Plus',.01],['Home Internet',.02],['Store Audit',.01]] },
+  enabled: { emp:{ ILD:false }, man:{} },
   overrides: { 'Mariana Gonzalez': { maxMiss:8, ildStrict:true } }
 };
+const EMP_METRICS=['CHI','APO','CP','UPG+','ABP','PPP','ILD','Act Fee %','GA','UPG'], MAN_METRICS=['ABP','Act Fee','Protect','PPP','Churn','APO','UPG+','Home Internet'];
+const on=(S,k,m)=>!(S.enabled&&S.enabled[k]&&S.enabled[k][m]===false);
 const n = v => { const x = parseFloat(String(v ?? '').replace(/[$,%\s]/g,'')); return isNaN(x) ? 0 : x; };
 const pct = v => { const s=String(v??''); const x=n(v); return s.includes('%')||x>1.5 ? x/100 : x; };
 const key = s => String(s||'').toLowerCase().replace(/[^a-z]/g,'');
@@ -27,7 +30,7 @@ function employee(r, goals, cb, S, ov={}) {
     ['ABP', newHire ? null : pct(r['ABP Ach']) >= (abpG||0)], ['PPP', n(r['PPP Ach']) >= (pppG||0)],
     ['ILD', ov.ildStrict ? n(r['ILD']) > E.ild : n(r['ILD']) >= E.ild], ['Act Fee %', pct(r['Act Fee %']) >= E.actFee],
     ['GA', gaP >= E.gaPct], ['UPG', upP >= E.upgPct]
-  ].filter(c => c[1] !== null);
+  ].filter(c => c[1] !== null && on(S,'emp',c[0]));
   const missedList = checks.filter(c => !c[1]).map(c => c[0]);
   const missed = missedList.length, full = missed === 0;
   const calc = R => ({ chi:n(r['CHI'])*R.chi, act:(n(r['New Acts'])+n(r['Hotspots']))*R.act, aal:n(r['AALs'])*R.aal,
@@ -39,16 +42,18 @@ function employee(r, goals, cb, S, ov={}) {
   const lates = [n(r['Pay 1']), n(r['Pay 2'])].filter(x => x >= E.lateLimit).length;
   const factor = lates>=2 ? 0 : lates===1 ? .5 : 1;
   return { store:r['Store']||'', name:r['Employee Name'], email:r['Email']||'', newHire, parts, comm, pure, missed, missedList,
-    full, goals:{chiG,abpG,pppG,gaG,upgG,gaP,upP}, lates, factor, cb,
+    full, goals:{chiG,abpG,pppG,gaG,upgG,gaP,upP}, lates, factor, cb, p1:n(r['Pay 1']), p2:n(r['Pay 2']),
+    sales:{acts:n(r['New Acts']),hot:n(r['Hotspots']),aal:n(r['AALs']),upg:n(r['Upg']),acc:n(r['Acc Profit']),pb:n(r['PROG'])+n(r['Bread Pay']),chi:n(r['CHI']),fee:n(r['Act Fee'])},
     final:(comm-cb)*factor, lateExc:comm-cb, fullExc:pure-cb };
 }
 
-function storeMisses(s, M, ignorePPP) {
+function storeMisses(s, S, ignorePPP) {
+  const M=S.man;
   const t = [['ABP', pct(s['ABP']) >= (blank(s['ABP Goal'])?M.abp:pct(s['ABP Goal']))], ['Act Fee', pct(s['Act Fee']) >= M.actFee],
     ['Protect', pct(s['Protect']) >= M.protect], ['PPP', ignorePPP ? null : n(s['PPP']) >= n(s['PPP Goal'])],
     ['Churn', pct(s['Churn']) < M.churn], ['APO', n(s['APO']) >= M.apo], ['UPG+', pct(s['UPG+']) >= M.upgPlus],
     ['Home Internet', n(s['Home Internet']) >= n(s['HI Goal'])]];
-  return t.filter(x => x[1] === false).map(x => x[0]);
+  return t.filter(x => x[1] === false && on(S,'man',x[0])).map(x => x[0]);
 }
 function managers(stores, S) {
   const M=S.man, out=[];
@@ -56,7 +61,7 @@ function managers(stores, S) {
     const mgrs = String(s['Managers']||'').split(/[;,&]/).map(x=>x.trim()).filter(Boolean); if (!mgrs.length) continue;
     const elig = String(s['Audit Eligible']||'').split(/[;,&]/).map(x=>key(x)).filter(Boolean);
     const gp=n(s['GP']), gaP = n(s['GA Goal']) ? n(s['GA Ach'])/n(s['GA Goal']) : 0;
-    const miss = storeMisses(s, M, false), tier = miss.length===0 ? 'zero' : miss.length<=2 ? 'few' : 'many';
+    const miss = storeMisses(s, S, false), tier = miss.length===0 ? 'zero' : miss.length<=2 ? 'few' : 'many';
     let b=-1; M.bands.forEach((lo,i)=>{ if (gaP >= lo) b=i; });
     const rate = b<0 ? 0 : M.rates[tier][b], audit = n(s['Audit Bonus']);
     const eligMgrs = mgrs.filter(m => elig.includes(key(m)));
@@ -70,7 +75,7 @@ function managers(stores, S) {
 function naveed(stores, S, ignorePPP) {
   const N=S.naveed; return N.stores.map(nm => {
     const s = stores.find(x => key(x['Store'])===key(nm)) || {};
-    const miss = storeMisses(s, S.man, ignorePPP), fullB = miss.length===0;
+    const miss = storeMisses(s, S, ignorePPP), fullB = miss.length===0;
     const boxes = n(s['GA Ach'])+n(s['UPG Ach']), acc = n(s['Acc GP']);
     const bb = boxes*N.box[fullB?1:0], ab = acc*N.acc[fullB?1:0];
     return { store:nm, ga:n(s['GA Ach']), upg:n(s['UPG Ach']), boxes, acc, fullB, miss, bb, ab, total:bb+ab };
