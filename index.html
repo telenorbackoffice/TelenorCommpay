@@ -33,6 +33,7 @@ input,select,textarea{font:inherit;padding:5px;border:1px solid var(--line);bord
 <div class="box"><b>4. Chargebacks (optional)</b><p><small>Needs Employee Name and Chargeback columns. You can also type amounts on the Employees tab.</small></p><input type="file" accept=".xlsx,.xls,.csv" onchange="load(this,'cb')"><p id="s-cb"></p></div>
 </div><div class="box"><b>Templates</b> <button class="p" onclick="tpl('emp')">Employee template</button> <button class="p" onclick="tpl('store')">Store template</button></div></section>
 <section id="t-emp"><div class="box" id="empT"><p>Upload employee data and the goals file to see commission.</p></div></section>
+<section id="t-miss"><div class="box" id="missT"><p>Upload employee data to see missed metrics.</p></div></section>
 <section id="t-man"><div class="box wrap" id="manT"><p>Upload store data to see manager pay.</p></div></section>
 <section id="t-nav"><div id="navT"></div></section>
 <section id="t-ant"><div class="box" id="antT"></div></section>
@@ -55,7 +56,7 @@ Telenor Service Centre</textarea><p><label><input type="checkbox" id="ccOn"> CC<
 <textarea id="setJ" rows="28" style="font-family:monospace;font-size:12px"></textarea><p><button class="p" onclick="saveSet()">Save settings</button> <button onclick="resetSet()">Restore defaults</button> <span id="setS"></span></p></div></section>
 </main></div>
 <script>
-const TABS=[['up','Uploads','e'],['emp','Employees'],['man','Managers'],['nav','Naveed bonus'],['ant','Antoine Bilal'],['mail','Email','m'],['users','Users','a'],['set','Settings','e']];let ROLE='viewer';
+const TABS=[['up','Uploads','e'],['emp','Employees'],['miss','Missed metrics'],['man','Managers'],['nav','Naveed bonus'],['ant','Antoine Bilal'],['mail','Email','m'],['users','Users','a'],['set','Settings','e']];let ROLE='viewer';
 const D={emp:[],store:[],cb:[],goals:{emp:{},store:{}}},EX={};let S,R={};
 const $=id=>document.getElementById(id),money=v=>'$'+(+v||0).toFixed(2),pc=v=>((+v||0)*100).toFixed(1)+'%',esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 S=structuredClone(DEFAULTS);let CUR='',loading=false,saveT;
@@ -130,6 +131,10 @@ function render(){
  <table style="max-width:520px"><tr><th>Metric</th><th>Weightage</th><th>Achieved</th></tr>${A.weights.map(([w,v])=>`<tr><td>${w}</td><td>${pc(v)}</td><td><input type=checkbox ${EX._ant.met[w]?'checked':''} onchange="EX._ant.met['${w}']=this.checked;render()"></td></tr>`).join('')}
  <tr class=tot><td>Total weightage</td><td>${pc(tw)}</td><td></td></tr></table>
  <p>Incremental commission ${hit?`<input value="${esc(EX._ant.inc)}" onchange="EX._ant.inc=this.value;render()">`:'<small>(only when GP is hit)</small>'}</p><p><b>Total commission: ${money(R.ant.total)}</b></p><p><small>Edit weightages in Settings.</small></p>`;
+ {const mm=[];R.emp.forEach(e=>e.metrics.filter(d=>d.on&&!d.ok).forEach(d=>mm.push({e,d})));const cnt={};mm.forEach(x=>cnt[x.d.name]=(cnt[x.d.name]||0)+1);const fl=window._mf||'',rows=mm.filter(x=>!fl||x.d.name===fl);
+ $('missT').innerHTML=R.emp.length?(mm.length?`<div style="margin-bottom:10px"><button onclick="mf('')" ${fl?'':'class=p'}>All (${mm.length})</button> ${Object.keys(cnt).map(k=>`<button onclick="mf('${k}')" ${fl===k?'class=p':''}>${k} (${cnt[k]})</button>`).join(' ')}</div>
+ <div class=wrap><table><tr><th class=c1>Employee</th><th class=c2>Store</th><th>Metric</th><th>Achieved</th><th>Goal to hit</th><th>Short by</th><th>% of target reached</th><th>Total metrics missed</th></tr>`+
+ rows.map(({e,d})=>`<tr class="${late1(e)?'late':''}"><td class=c1>${esc(e.name)}</td><td class=c2>${esc(e.store)}</td><td class=l><b>${d.name}</b></td><td>${achTxt(d)}</td><td>${goalTxt(d)}</td><td class=miss>${shortTxt(d)}</td><td>${d.goal?pc(d.ach/d.goal):'&mdash;'}</td><td>${e.missed}</td></tr>`).join('')+'</table></div>':'<p class=ok>No employee missed a metric.</p>'):'<p>Upload employee data to see missed metrics.</p>'}
  R.mail=recips();const sig=JSON.stringify(R.mail.map(r=>r.name));if(sig!==window._sig){window._sig=sig;renderDir()}
  $('mailT').innerHTML=R.mail.length?`<table><tr><th>Send</th><th>Type</th><th>Name</th><th>Email</th><th>Amount</th><th>Personal note</th><th></th></tr>`+R.mail.map((r,i)=>{const m=EX._mail[r.id]||{send:true,msg:''};return`<tr><td><input type=checkbox ${m.send!==false&&r.email?'checked':''} ${r.email?'':'disabled'} onchange="mailSet(${i},'send',this.checked)"></td><td class=l>${r.grp}</td><td class=l>${esc(r.name)}</td><td class=l>${esc(r.email)||'<span class=miss>No email: add in Settings</span>'}</td><td>${r.amtTxt}</td><td><textarea rows=2 style="min-width:300px" onchange="mailSet(${i},'msg',this.value)">${esc(m.msg)}</textarea></td><td><button onclick="prev(${i})">Preview</button></td></tr>`}).join('')+'</table>':'<p>Upload data first.</p>';
  lock();queueSave()}
@@ -145,10 +150,15 @@ function tpl(k){const h=k==='emp'?['Store','Employee Name','New Acts','AALs','Ho
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h.filter(c=>c!=='ILD'||on(S,'emp','ILD'))]),k==='emp'?'Employees':'Stores');XLSX.writeFile(wb,k==='emp'?'employee_template.xlsx':'store_template.xlsx')}
 function exportXlsx(){const wb=XLSX.utils.book_new(),add=(n,a)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(a),n),r2=v=>Math.round(v*100)/100;
  add('Employee Commission Pay',R.emp.map(e=>({Store:e.store,'Employee Name':e.name,'Metrics Missed':e.missed,'Missed List':e.missedList.join(', '),'100% or not?':e.full?'Yes':'No',CHI:r2(e.parts.chi),'New Acts':r2(e.parts.act),AALs:r2(e.parts.aal),Upg:r2(e.parts.upg),'Acc Profit':r2(e.parts.acc),PPP:r2(e.parts.ppp),'Act Fee':r2(e.parts.fee),'Comm Pay':r2(e.comm),Chargebacks:e.cb,'Final Comm Pay':r2(e.final),'Late Exception':r2(e.lateExc),'Full Exception':r2(e.fullExc),'Pure Comm':r2(e.pure),'Pay Basis':EX[e.name].basis,Pay:r2(e.pay),Comments:EX[e.name].comment})));
+ add('Missed Metrics',R.emp.flatMap(e=>e.metrics.filter(d=>d.on&&!d.ok).map(d=>({Employee:e.name,Store:e.store,Metric:d.name,Achieved:achTxt(d).replace(/&[a-z]+;/g,''),'Goal to hit':goalTxt(d),'Short by':shortTxt(d)}))));
  add('Manager Commission Pay',R.man.map(m=>({Manager:m.manager,Store:m.store,GP:m.gp,'GA Goal':m.ga.g,'GA Achieved':m.ga.a,'UPG Goal':m.upg.g,'UPG Achieved':m.upg.a,'GA %':r2(m.gaP*100),'Missed':m.miss.join(', '),'Rate %':m.rate*100,Split:m.shared,'GP Comm':r2(m.gpPart),Audit:r2(m.auditPart),Total:r2(m.total)})));
  add('Naveed Bonus Pay',[...R.navA.map(s=>({Scenario:'PPP not ignored',...s,miss:s.miss.join(', ')})),...R.navB.map(s=>({Scenario:'PPP ignored',...s,miss:s.miss.join(', ')}))]);
  add('Antoine Bilal Bonus',[{'Store GP':R.ant.gp,'GP Goal':S.antoine.gpGoal,'GP Hit':R.ant.hit?'Yes':'No',Base:R.ant.base,'Total Weightage %':r2(R.ant.tw*100),Incremental:R.ant.inc,Total:R.ant.total}]);
  XLSX.writeFile(wb,(CUR||'Commission')+' Commission Pay.xlsx')}
+const shortTxt=d=>d.ok?'&mdash;':d.u?fx(Math.ceil(d.u.need-d.u.a-1e-9))+' more':d.fmt==='p'?((d.goal-d.ach)*100).toFixed(1)+' pts':fx(d.goal-d.ach),
+ achTxt=d=>d.u?`${fx(d.u.a)} (${pc(d.ach)} of goal)`:fv(d.ach,d.fmt),goalTxt=d=>d.u?`${fx(d.u.need)} (${pc(d.goal)} of ${fx(d.u.g)})`:fv(d.goal,d.fmt);
+const mrowE=d=>[d.name==='GA'?'GA':d.name==='UPG'?'UPG':d.name,achTxt(d),goalTxt(d),shortTxt(d),st8(d.ok,d.on)];
+function mf(m){window._mf=m;render()}
 const emailFor=(nm,fb)=>(S.emails&&S.emails[nm])||fb||'',fx=v=>(+v||0).toLocaleString(undefined,{maximumFractionDigits:2}),fv=(v,t)=>t==='p'?pc(v):fx(v);
 const TH='padding:7px 10px;text-align:right;color:#fff;font-size:12px;',TD='padding:6px 10px;text-align:right;border-bottom:1px solid #E4E0F5;';
 function tbl(title,col,heads,rows,foot){return`<h3 style="margin:20px 0 6px;color:${col};font-size:15px">${title}</h3><table style="border-collapse:collapse;width:100%;font-size:13px"><tr>${heads.map((h,i)=>`<th style="${TH}background:${col};${i?'':'text-align:left;'}">${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>`<td style="${TD}${i?'':'text-align:left;'}">${c}</td>`).join('')}</tr>`).join('')}${foot?`<tr>${foot.map((c,i)=>`<td style="${TD}font-weight:bold;background:#F0ECFF;${i?'':'text-align:left;'}">${c}</td>`).join('')}</tr>`:''}</table>`}
@@ -156,7 +166,7 @@ const st8=(ok,on)=>on?(ok?'<b style="color:#059669">&#10004; Met</b>':'<b style=
 const mrow=d=>[d.name==='GA'?'GA (% of goal)':d.name==='UPG'?'UPG (% of goal)':d.name,fv(d.ach,d.fmt),(d.lowerBetter?'&lt; ':'')+fv(d.goal,d.fmt),st8(d.ok,d.on)];
 function empHtml(e){const s=e.sales,r=e.rates,x=EX[e.name]||{};
  return tbl('1. Your sales','#0EA5E9',['Sales','Quantity / amount'],[['New Activations',fx(s.acts)],['Hotspots',fx(s.hot)],['Add-a-Lines',fx(s.aal)],['Upgrades',fx(s.upg)],['Accessory profit',money(s.acc)],['PROG + Bread Pay',fx(s.pb)],['Home Internet (CHI)',fx(s.chi)],['Activation fees',money(s.fee)]])+
- tbl('2. Your metrics','#F59E0B',['Metric','Achieved','Goal','Status'],e.metrics.filter(d=>d.on).map(mrow))+
+ tbl('2. Your metrics','#F59E0B',['Metric','Achieved','Goal','Short by','Status'],e.metrics.filter(d=>d.on).map(mrowE))+
  `<p style="margin:8px 0 0;font-size:13px">${e.full?'All counted metrics were met, so the <b>100% rates</b> apply.':`Missed ${e.missed} metric${e.missed>1?'s':''} (${e.missedList.join(', ')}), so the <b>reduced rates</b> apply.`}</p>`+
  tbl('3. How your commission is calculated','#10B981',['Component','Sales','Rate','Earned'],[['Home Internet (CHI)',fx(s.chi),'$'+r.chi,money(e.parts.chi)],['New Acts + Hotspots',fx(s.acts+s.hot),'$'+r.act,money(e.parts.act)],['Add-a-Lines',fx(s.aal),'$'+r.aal,money(e.parts.aal)],['Upgrades',fx(s.upg),'$'+r.upg,money(e.parts.upg)],['Accessory profit',money(s.acc),pc(r.acc),money(e.parts.acc)],['PROG + Bread Pay',fx(s.pb),'$'+r.ppp,money(e.parts.ppp)],['Activation fees',money(s.fee),pc(r.fee),money(e.parts.fee)]],['Total commission','','',money(e.comm)])+
  tbl('4. Your payout','#7C3AED',['Item','Amount'],[['Commission earned',money(e.comm)],['Chargebacks',e.cb?'&minus;'+money(e.cb):money(0)],['After chargebacks',money(e.lateExc)],['Late logins: pay period 1 / pay period 2',`${e.p1} / ${e.p2}`],['Late-login adjustment',e.factor===1?'None':e.factor?'Half commission (3+ lates in one pay period)':'No commission (3+ lates in both pay periods)'],...(x.basis&&x.basis!=='As it is'?[['Adjustment','Per management review']]:[])],['Final pay',money(e.pay)])}

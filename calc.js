@@ -27,8 +27,8 @@ function employee(r, goals, cb, S, ov={}) {
   const mrows = [
     ['CHI', n(r['CHI Ach']), chiG||0, 'n', newHire], ['APO', n(r['APO']), E.apo, 'n'], ['CP', pct(r['CP']), E.cp, 'p'], ['UPG+', pct(r['UPG+']), E.upgPlus, 'p'],
     ['ABP', pct(r['ABP Ach']), abpG||0, 'p', newHire], ['PPP', n(r['PPP Ach']), pppG||0, 'n'], ['ILD', n(r['ILD']), E.ild, 'n'],
-    ['Act Fee %', pct(r['Act Fee %']), E.actFee, 'p'], ['GA', gaP, E.gaPct, 'p'], ['UPG', upP, E.upgPct, 'p']
-  ].filter(m => !m[4]).map(([name,ach,goal,fmt]) => ({name,ach,goal,fmt,ok:(name==='ILD'&&ov.ildStrict)?ach>goal:ach>=goal,on:on(S,'emp',name)}));
+    ['Act Fee %', pct(r['Act Fee %']), E.actFee, 'p'], ['GA', gaP, E.gaPct, 'p', false, {a:n(r['GA Ach']), g:gaG||0, need:E.gaPct*(gaG||0)}], ['UPG', upP, E.upgPct, 'p', false, {a:n(r['UPG Ach']), g:upgG||0, need:E.upgPct*(upgG||0)}]
+  ].filter(m => !m[4]).map(([name,ach,goal,fmt,_,u]) => ({name,ach,goal,fmt,u,ok:(name==='ILD'&&ov.ildStrict)?ach>goal:ach>=goal,on:on(S,'emp',name)}));
   const missedList = mrows.filter(m => m.on && !m.ok).map(m => m.name);
   const missed = missedList.length, full = missed === 0;
   const calc = R => ({ chi:n(r['CHI'])*R.chi, act:(n(r['New Acts'])+n(r['Hotspots']))*R.act, aal:n(r['AALs'])*R.aal,
