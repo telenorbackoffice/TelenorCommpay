@@ -40,7 +40,7 @@ function employee(r, goals, cb, S, ov={}) {
   const lates = [n(r['Pay 1']), n(r['Pay 2'])].filter(x => x >= E.lateLimit).length;
   const factor = lates>=2 ? 0 : lates===1 ? .5 : 1;
   return { store:r['Store']||'', name:r['Employee Name'], email:r['Email']||'', newHire, parts, comm, pure, missed, missedList,
-    metrics:mrows, rates:rates||{chi:0,act:0,aal:0,upg:0,acc:0,ppp:0,fee:0},
+    ach:{ga:n(r['GA Ach']),upg:n(r['UPG Ach']),ppp:n(r['PPP Ach']),chi:n(r['CHI Ach']),abp:pct(r['ABP Ach'])}, metrics:mrows, rates:rates||{chi:0,act:0,aal:0,upg:0,acc:0,ppp:0,fee:0},
     full, goals:{chiG,abpG,pppG,gaG,upgG,gaP,upP}, lates, factor, cb, p1:n(r['Pay 1']), p2:n(r['Pay 2']),
     sales:{acts:n(r['New Acts']),hot:n(r['Hotspots']),aal:n(r['AALs']),upg:n(r['Upg']),acc:n(r['Acc Profit']),pb:n(r['PROG'])+n(r['Bread Pay']),chi:n(r['CHI']),fee:n(r['Act Fee'])},
     final:(comm-cb)*factor, lateExc:comm-cb, fullExc:pure-cb };
@@ -64,7 +64,7 @@ function managers(stores, S, ov={}) {
     const gp=n(s['GP']), gaP = n(s['GA Goal']) ? n(s['GA Ach'])/n(s['GA Goal']) : 0, upP = n(s['UPG Goal']) ? n(s['UPG Ach'])/n(s['UPG Goal']) : 0;
     const detail = storeDetail(s,S), miss = storeMisses(s,S,false), tier = miss.length===0 ? 'zero' : miss.length<=2 ? 'few' : 'many';
     let b=-1; M.bands.forEach((lo,i)=>{ if (gaP >= lo) b=i; });
-    const autoRate = b<0 ? 0 : M.rates[tier][b], audit = n(s['Audit Bonus']);
+    const zeroRate = b<0 ? 0 : M.rates.zero[b], autoRate = b<0 ? 0 : M.rates[tier][b], audit = n(s['Audit Bonus']);
     const eligMgrs = mgrs.filter(m => elig.includes(key(m)));
     for (const m of mgrs) {
       const k = s['Store']+'|'+m, o = ov[k]||{};
@@ -72,7 +72,7 @@ function managers(stores, S, ov={}) {
       const autoAudit = eligMgrs.includes(m) ? audit/eligMgrs.length : 0, auditPart = blank(o.audit) ? autoAudit : n(o.audit);
       const gpPart = gp*rate/mgrs.length;
       out.push({ key:k, manager:m, store:s['Store'], gp, gaP, upP, ga:{g:n(s['GA Goal']),a:n(s['GA Ach'])}, upg:{g:n(s['UPG Goal']),a:n(s['UPG Ach'])},
-        detail, miss, rate, autoRate, rateEdited:!blank(o.rate), gpPart, auditPart, autoAudit, auditEdited:!blank(o.audit), shared:mgrs.length, total:gpPart+auditPart });
+        detail, miss, rate, autoRate, zeroRate, potential:gp*zeroRate/mgrs.length+autoAudit, rateEdited:!blank(o.rate), gpPart, auditPart, autoAudit, auditEdited:!blank(o.audit), shared:mgrs.length, total:gpPart+auditPart });
     }
   }
   return out;
@@ -83,7 +83,7 @@ function naveed(stores, S, ignorePPP) {
     const miss = storeMisses(s, S, ignorePPP), fullB = miss.length===0;
     const boxes = n(s['GA Ach'])+n(s['UPG Ach']), acc = n(s['Acc GP']);
     const bb = boxes*N.box[fullB?1:0], ab = acc*N.acc[fullB?1:0];
-    return { store:nm, boxRate:N.box[fullB?1:0], accRate:N.acc[fullB?1:0], ga:n(s['GA Ach']), upg:n(s['UPG Ach']), boxes, acc, fullB, miss, bb, ab, total:bb+ab };
+    return { store:nm, boxRate:N.box[fullB?1:0], accRate:N.acc[fullB?1:0], ga:n(s['GA Ach']), upg:n(s['UPG Ach']), boxes, acc, fullB, miss, bb, ab, total:bb+ab, potential:boxes*N.box[1]+acc*N.acc[1] };
   });
 }
 if (typeof module!=='undefined') module.exports = { DEFAULTS, employee, managers, naveed, storeMisses, n, pct, key };
